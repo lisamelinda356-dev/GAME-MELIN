@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Block Blast Puzzle 🎮</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background: #0f172a;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            background: linear-gradient(to right, #38bdf8, #ec4899);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+            font-weight: 800;
+        }
+
+        .score-container {
+            display: flex;
+            gap: 40px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            background: #1e293b;
+            padding: 10px 25px;
+            border-radius: 50px;
+            border: 2px solid #334155;
+        }
+
+        #score { color: #38bdf8; }
+        #highScore { color: #fbbf24; }
+
+        /* Board Utama 8x8 */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            gap: 4px;
+            width: 440px;
+            height: 440px;
+            background: #1e293b;
+            padding: 8px;
+            border-radius: 12px;
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.5);
+            border: 2px solid #475569;
+        }
+
+        .cell {
+            background: #334155;
+            border-radius: 4px;
+            transition: background 0.15s, transform 0.1s;
+        }
+
+        .cell.filled {
+            box-shadow: inset 0 0 8px rgba(255,255,255,0.2);
+        }
+
+        /* Container untuk Pilihan Blok di Bawah */
+        .rack {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            width: 440px;
+            height: 140px;
+            margin-top: 25px;
+            background: #1e293b;
+            border-radius: 12px;
+            border: 2px solid #334155;
+            padding: 10px;
+        }
+
+        .rack-slot {
+            width: 100px;
+            height: 100px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Styling Blok Miniatur & Dragging */
+        .shape {
+            display: grid;
+            gap: 2px;
+            cursor: grab;
+            transition: transform 0.2s;
+        }
+        .shape:active { cursor: grabbing; }
+        .shape:hover { transform: scale(1.05); }
+
+        .shape-cell {
+            width: 22px;
+            height: 22px;
+            border-radius: 3px;
+        }
+
+        /* Palet Warna Blok Neon */
+        .color-1 { background: #ef4444; } /* Merah */
+        .color-2 { background: #3b82f6; } /* Biru */
+        .color-3 { background: #10b981; } /* Hijau */
+        .color-4 { background: #f59e0b; } /* Oranye */
+        .color-5 { background: #8b5cf6; } /* Ungu */
+        .color-6 { background: #ec4899; } /* Pink */
+
+        /* Layar Game Over */
+        .game-over-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+        .game-over-screen.hidden { display: none !important; }
+
+        .btn-restart {
+            margin-top: 20px;
+            padding: 12px 35px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #fff;
+            background: linear-gradient(135deg, #38bdf8, #3b82f6);
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(56, 189, 248, 0.4);
+            transition: 0.2s;
+        }
+        .btn-restart:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+
+    <h1>BLOCK BLAST</h1>
+    
+    <div class="score-container">
+        <div>SKOR: <span id="score">0</span></div>
+        <div>TERTINGGI: <span id="highScore">0</span></div>
+    </div>
+
+    <!-- Papan Game -->
+    <div class="board" id="board"></div>
+
+    <!-- Rak Pilihan Blok -->
+    <div class="rack" id="rack">
+        <div class="rack-slot" id="slot-0"></div>
+        <div class="rack-slot" id="slot-1"></div>
+        <div class="rack-slot" id="slot-2"></div>
+    </div>
+
+    <!-- Pop Up Game Over -->
+    <div id="gameOverScreen" class="game-over-screen hidden">
+        <h2 style="font-size: 3rem; color: #ef4444;">GAME OVER</h2>
+        <p style="font-size: 1.2rem; color: #94a3b8; margin-top: 5px;">Tidak ada ruang tersisa untuk blok!</p>
+        <button class="btn-restart" onclick="initGame()">Main Lagi 🔄</button>
+    </div>
+
+    <script>
+        const BOARD_SIZE = 8;
+        const boardElement = document.getElementById('board');
+        const scoreElement = document.getElementById('score');
+        const highScoreElement = document.getElementById('highScore');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        
+        let grid = [];
+        let score = 0;
+        let highScore = localStorage.getItem('blockBlast_highScore') || 0;
+        let currentShapes = [null, null, null];
+        let draggedShapeIndex = null;
+
+        // Daftar Pola Bentuk Blok (Matriks Penting)
+        const SHAPE_TEMPLATES = [
+            { grid: [[1]], colorClass: 'color-1' }, // Tunggal
+            { grid: [[1, 1]], colorClass: 'color-2' }, // Baris 2
+            { grid: [[1, 1, 1]], colorClass: 'color-2' }, // Baris 3
+            { grid: [[1], [1]], colorClass: 'color-3' }, // Kolom 2
+            { grid: [[1], [1], [1]], colorClass: 'color-3' }, // Kolom 3
+            { grid: [[1, 1], [1, 1]], colorClass: 'color-4' }, // Kotak 2x2
+            { grid: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], colorClass: 'color-4' }, // Kotak 3x3
+            { grid: [[1, 0], [1, 1]], colorClass: 'color-5' }, // Bentuk L kecil
+            { grid: [[1, 1, 1], [0, 0, 1]], colorClass: 'color-5' }, // Bentuk L besar
+            { grid: [[0, 1], [1, 1], [1, 0]], colorClass: 'color-6' }  // Bentuk Z
+        ];
+
+        highScoreElement.innerText = highScore;
+
+        // Inisialisasi Permainan Pertama Kali
+        function initGame() {
+            grid = Array(BOARD_SIZE).fill(null).map(() => Array(BOARD_SIZE).fill(0));
+            score = 0;
+            scoreElement.innerText = score;
+            gameOverScreen.classList.add('hidden');
+            
+            createBoardUI();
+            generateNewShapes();
+        }
+
+        // Render Kotak Grid 8x8 ke HTML
+        function createBoardUI() {
+            boardElement.innerHTML = '';
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+
+                    // Mengatur fungsi drop bawaan HTML5 Drag & Drop API
+                    cell.addEventListener('dragover', (e) => e.preventDefault());
+                    cell.addEventListener('drop', (e) => handleDrop(r, c));
+
+                    boardElement.appendChild(cell);
+                }
+            }
+        }
+
+        // Tampilkan Grid Ulang saat ada pembaruan isi kotak
+        function updateBoardUI() {
+            const cells = boardElement.children;
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const index = r * BOARD_SIZE + c;
+                    const cellValue = grid[r][c];
+                    cells[index].className = 'cell'; // Reset class
+                    
+                    if (cellValue !== 0) {
+                        cells[index].classList.add('filled', cellValue);
+                    }
+                }
+            }
+        }
+
+        // Membuat 3 Pilihan Blok Acak di Rak Bawah
+        function generateNewShapes() {
+            for (let i = 0; i < 3; i++) {
+                const randIndex = Math.floor(Math.random() * SHAPE_TEMPLATES.length);
+                currentShapes[i] = JSON.parse(JSON.stringify(SHAPE_TEMPLATES[randIndex]));
+                renderShapeInSlot(i);
+            }
+            checkGameOverCondition();
+        }
+
+        function renderShapeInSlot(slotIndex) {
+            const slot = document.getElementById(`slot-${slotIndex}`);
+            slot.innerHTML = '';
+            
+            const shapeData = currentShapes[slotIndex];
+            if (!shapeData) return; // Jika slot kosong karena sudah dipakai
+
+            const shapeEl = document.createElement('div');
+            shapeEl.classList.add('shape');
+            shapeEl.setAttribute('draggable', 'true');
+            shapeEl.style.gridTemplateColumns = `repeat(${shapeData.grid[0].length}, 1fr)`;
+
+            // Event saat elemen ditarik
+            shapeEl.addEventListener('dragstart', () => {
+                draggedShapeIndex = slotIndex;
+            });
+
+            // Bangun bentuk visual mini di rak bawah
+            for (let r = 0; r < shapeData.grid.length; r++) {
+                for (let c = 0; c < shapeData.grid[r].length; c++) {
+                    const block = document.createElement('div');
+                    if (shapeData.grid[r][c] === 1) {
+                        block.classList.add('shape-cell', shapeData.colorClass);
+                    } else {
+                        block.style.opacity = '0';
+                    }
+                    shapeEl.appendChild(block);
+                }
+            }
+            slot.appendChild(shapeEl);
+        }
+
+        // Logic Utama saat Pemain Melepas Blok di Papan Board
+        function handleDrop(startRow, startCol) {
+            if (draggedShapeIndex === null) return;
+            const shapeData = currentShapes[draggedShapeIndex];
+            
+            if (canPlaceShape(grid, shapeData, startRow, startCol)) {
+                // Terapkan penempatan blok ke matriks grid
+                for (let r = 0; r < shapeData.grid.length; r++) {
+                    for (let c = 0; c < shapeData.grid[r].length; c++) {
+                        if (shapeData.grid[r][c] === 1) {
+                            grid[startRow + r][startCol + c] = shapeData.colorClass;
+                            score += 1; // Tambah 1 skor per satu kotak blok terpasang
+                        }
+                    }
+                }
+
+                // Kosongkan slot rak blok yang baru saja ditarik sukses
+                currentShapes[draggedShapeIndex] = null;
+                document.getElementById(`slot-${draggedShapeIndex}`).innerHTML = '';
+                draggedShapeIndex = null;
+
+                // Periksa apakah ada baris/kolom penuh untuk dihancurkan (BLAST!)
+                checkAndBlastLines();
+                updateBoardUI();
+
+                // Jika ke-3 pilihan blok di bawah habis terjual, buat 3 baru lagi
+                if (currentShapes.every(s => s === null)) {
+                    generateNewShapes();
+                } else {
+                    checkGameOverCondition();
+                }
+            }
+        }
+
+        // Mengecek Apakah Blok Valid Dipasang pada Koordinat Target (Tidak Nabrak/Keluar Batas)
+        function canPlaceShape(targetGrid, shapeData, startRow, startCol) {
+            for (let r = 0; r < shapeData.grid.length; r++) {
+                for (let c = 0; c < shapeData.grid[r].length; c++) {
+                    if (shapeData.grid[r][c] === 1) {
+                        const targetR = startRow + r;
+                        const targetC = startCol + c;
+
+                        // Di luar batas indeks papan 8x8
+                        if (targetR >= BOARD_SIZE || targetC >= BOARD_SIZE) return false;
+                        // Menabrak blok lain yang sudah ada isinya
+                        if (targetGrid[targetR][targetC] !== 0) return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        // Penghancur Baris & Kolom yang Penuh Sekaligus (Mekanik Blast)
+        function checkAndBlastLines() {
+            let fullRows = [];
+            let fullCols = [];
+
+            // 1. Cek Baris Penuh
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                if (grid[r].every(cell => cell !== 0)) {
+                    fullRows.push(r);
+                }
+            }
+
+            // 2. Cek Kolom Penuh
+            for (let c = 0; c < BOARD_SIZE; c++) {
+                let isColumnFull = true;
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    if (grid[r][c] === 0) {
+                        isColumnFull = false;
+                        break;
+                    }
+                }
+                if (isColumnFull) fullCols.push(c);
+            }
+
+            // 3. Eksekusi Penghancuran Kosongkan Grid & Tambah Bonus Skor Melimpah
+            fullRows.forEach(r => {
+                grid[r] = Array(BOARD_SIZE).fill(0);
+                score += 100;
+            });
+
+            fullCols.forEach(c => {
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    grid[r][c] = 0;
+                }
+                score += 100;
+            });
+
+            // Tampilkan Skor Baru
+            scoreElement.innerText = score;
+            if (score > highScore) {
+                highScore = score;
+                highScoreElement.innerText = highScore;
+                localStorage.setItem('blockBlast_highScore', highScore);
+            }
+        }
+
+        // Validasi Game Over jika sisa Blok di rak tidak muat di celah board mana pun
+        function checkGameOverCondition() {
+            let anyMovePossible = false;
+
+            // Iterasi untuk semua blok yang saat ini aktif di bawah
+            for (let i = 0; i < 3; i++) {
+                const shapeData = currentShapes[i];
+                if (!shapeData) continue; // Skip jika slot kosong
+
+                // Coba pasang di semua kemungkinan titik papan koordinat r dan c
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    for (let c = 0; c < BOARD_SIZE; c++) {
+                        if (canPlaceShape(grid, shapeData, r, c)) {
+                            anyMovePossible = true;
+                            break;
+                        }
+                    }
+                    if (anyMovePossible) break;
+                }
+                if (anyMovePossible) break;
+            }
+
+            // Jika tidak ada satu pun ruang yang muat, panggil layar game over
+            if (!anyMovePossible) {
+                gameOverScreen.classList.remove('hidden');
+            }
+        }
+
+        // Mulai Game Saat Halaman Dimuat
+        initGame();
+    </script>
+</body>
+</html>
